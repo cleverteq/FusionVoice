@@ -1,0 +1,39 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>FusionVoice</title>
+<link rel="icon" type="image/svg+xml" href="favicon.svg">
+<link rel="stylesheet" href="app.css">
+</head>
+<body>
+<header id="top" hidden>
+  <div id="brandmark" class="brand"></div>
+  <button type="button" id="menubtn" aria-expanded="false" aria-controls="nav">Menu</button>
+  <nav id="nav" aria-label="Menu"></nav>
+  <div id="foot">
+    <div id="who"></div>
+  </div>
+</header>
+<main id="view"><p class="muted">Loading...</p></main>
+<dialog id="codebox">
+  <form method="dialog">
+    <h3>Two-factor verification</h3>
+    <p class="muted">To protect your phone system, enter a fresh six-digit code from your authenticator app.</p>
+    <input id="codeinput" inputmode="numeric" autocomplete="one-time-code" maxlength="6" placeholder="000000" aria-label="Six-digit code">
+    <div class="row"><button value="ok" class="primary">Continue</button><button value="cancel">Cancel</button></div>
+  </form>
+</dialog>
+<dialog id="confirmbox">
+  <form method="dialog">
+    <p id="confirmtext"></p>
+    <div class="row"><button value="ok" class="primary" id="confirmyes">Yes</button><button value="cancel">Cancel</button></div>
+  </form>
+</dialog>
+<script src="qr.js"></script>
+<script src="app.js"></script>
+<script src="pages.js"></script>
+<script src="calls.js"></script>
+</body>
+</html>

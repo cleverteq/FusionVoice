@@ -1,0 +1,12 @@
+FusionVoice
+Copyright 2026 FusionVoice contributors
+
+This project's own code is licensed under the Apache License 2.0 (see LICENSE).
+
+It installs and drives third-party software that keeps its own licence. This repository does not contain their binaries; the installer downloads them
+from the distribution's package repositories or from the upstream source:
+
+- Asterisk (GPLv2), from the operating system's package repository or built from the upstream source.
+- pjproject / PJSIP (GPLv2 or commercial licence from Teluu), bundled with the Asterisk source build.
+
+The optional Jio bridge program is not part of this repository.

@@ -1,0 +1,22 @@
+__pycache__/
+*.pyc
+*.log
+*.pcap
+.env
+*.env
+*.key
+*.pem
+*.p12
+state.json
+helper.json
+*.bak*
+*.prev
+/build/
+/dist/
+node_modules/
+.venv/
+.idea/
+.vscode/
+Thumbs.db
+# the PUBLIC halves of the release keys belong in the project
+!installer/update-keys/*.pub.pem

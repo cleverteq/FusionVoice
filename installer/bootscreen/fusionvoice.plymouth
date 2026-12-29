@@ -1,0 +1,8 @@
+[Plymouth Theme]
+Name=FusionVoice
+Description=FusionVoice start and shutdown screen
+ModuleName=script
+
+[script]
+ImageDir=/usr/share/plymouth/themes/fusionvoice
+ScriptFile=/usr/share/plymouth/themes/fusionvoice/fusionvoice.script

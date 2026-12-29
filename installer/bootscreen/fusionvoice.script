@@ -1,0 +1,45 @@
+# FusionVoice start screen: the name and three dots that move while the system starts. No text is drawn, so no font is needed.
+Window.SetBackgroundTopColor(0.06, 0.07, 0.10);
+Window.SetBackgroundBottomColor(0.06, 0.07, 0.10);
+
+logo.image = Image("logo.png");
+dot_image = Image("dot.png");
+middle_x = Window.GetX() + Window.GetWidth() / 2;
+middle_y = Window.GetY() + Window.GetHeight() / 2;
+
+logo.sprite = Sprite(logo.image);
+logo.sprite.SetPosition(middle_x - logo.image.GetWidth() / 2, middle_y - logo.image.GetHeight() / 2 - 24, 10);
+
+for (i = 0; i < 3; i++) {
+    dots[i] = Sprite(dot_image);
+    dots[i].SetPosition(middle_x - 36 + i * 30, middle_y + 56, 10);
+    dots[i].SetOpacity(0.3);
+}
+
+ticks = 0;
+fun refresh() {
+    ticks++;
+    lit = Math.Int(ticks / 14) % 3;
+    for (i = 0; i < 3; i++) {
+        if (i == lit) dots[i].SetOpacity(1);
+        else dots[i].SetOpacity(0.3);
+    }
+}
+Plymouth.SetRefreshFunction(refresh);
+
+# a disk that asks for its passphrase: show one dot per typed character
+fun ask_password(prompt, bullets) {
+    for (i = 0; i < 64; i++) {
+        if (i < bullets) {
+            typed[i] = Sprite(dot_image);
+            typed[i].SetPosition(middle_x - bullets * 9 + i * 18, middle_y + 100, 11);
+        } else {
+            typed[i] = NULL;
+        }
+    }
+}
+fun back_to_normal() {
+    for (i = 0; i < 64; i++) typed[i] = NULL;
+}
+Plymouth.SetDisplayPasswordFunction(ask_password);
+Plymouth.SetDisplayNormalFunction(back_to_normal);
