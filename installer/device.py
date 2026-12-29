@@ -129,7 +129,7 @@ def factory_reset(I):
     print("\n  Erasing. " + ("The box restarts by itself; this takes a minute or two." if box else "FusionVoice data only."), flush=True)
     I.run("systemctl", "stop", *I.UPDATE_UNITS, *I.UNITS, "asterisk", "fail2ban", check=False)
     for folder in (I.STATE_DIR, I.WEB_DIR, I.BACKUP_DIR, I.TRANSFER, I.SPOOL + "/fusionvoice", I.CDR_DIR, *((I.TLS, "/var/log/journal") if box else ())):
-        if os.path.isdir(folder):
+        if os.path.isdir(folder) and os.path.realpath(folder) == folder:       # never empty whatever a link points to
             empty(folder)
     for path in ("/var/lib/asterisk/astdb.sqlite3", *(("/var/lib/fail2ban/fail2ban.sqlite3",) if box else ())):
         if os.path.exists(path):
@@ -139,7 +139,7 @@ def factory_reset(I):
             for name in files:
                 path = os.path.join(d, name)
                 if not os.path.islink(path):
-                    open(path, "w").close()
+                    os.close(os.open(path, os.O_WRONLY | os.O_TRUNC | os.O_NOFOLLOW | os.O_NONBLOCK))
     m = I.manifest()
     m["providers"] = []
     I.save_manifest(m)
@@ -220,7 +220,8 @@ def copy_backups(I, folder, marker):
     """the automatic backups onto a stick that asks for them (they are encrypted)"""
     dest = os.path.join(folder, "fusionvoice-backups-files")
     os.makedirs(dest, exist_ok=True)
-    names = stored_backups(I)
+    source = I.WEB_DIR + "/backups"
+    names = stored_backups(I) if os.path.realpath(source) == source else []
     for name in names:
         target = os.path.join(dest, name)
         if os.path.exists(target):

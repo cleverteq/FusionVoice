@@ -532,6 +532,7 @@ class Helper:
     def _rule_save(self, state, req, key, check):
         new = copy.deepcopy(state)
         data = req.get("rule")
+        _record_flag(data)
         rule = check(data, {t["id"] for t in new["trunks"]})
         if key == "inbound":
             unknown = [x for x in rule["ring"] if x not in {e["ext"] for e in new["extensions"]}]
@@ -616,6 +617,7 @@ class Helper:
 
     def op_queue_save(self, state, req):
         new = copy.deepcopy(state)
+        _record_flag(req.get("queue"))
         q = R.check_queue(req.get("queue"))
         have = {e["ext"] for e in new["extensions"]}
         if q["number"] in self._taken_numbers(new, "queues", q["number"]):
@@ -639,6 +641,7 @@ class Helper:
 
     def op_conf_save(self, state, req):
         new = copy.deepcopy(state)
+        _record_flag(req.get("conf"))
         cf = R.check_conf(req.get("conf"))
         if cf["number"] in self._taken_numbers(new, "conferences", cf["number"]):
             raise HelperError("That number is already in use.")
@@ -962,6 +965,12 @@ def _destinations(state):
     out += [d for t in state["schedules"] for d in (t["open"], t["closed"])]
     out += [d for m in state.get("ivrs", []) for d in ([c["to"] for c in m["choices"]] + [m["invalid"], m["timeout_to"]])]
     return [d for d in out if d]
+
+
+def _record_flag(data):
+    """recording is switched on or off with true or false, nothing that merely looks like it"""
+    if isinstance(data, dict):
+        _flag(data, "record", False)
 
 
 def _flag(req, key, default):

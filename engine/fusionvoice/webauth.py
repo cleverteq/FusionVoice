@@ -21,6 +21,9 @@ ALPHABET = "abcdefghjkmnpqrstuvwxyz23456789"
 SETUP_MINUTES = 30
 IDLE_SECONDS = 3600
 SESSION_SECONDS = 12 * 3600
+ADDRESS_TRIES = 5                 # wrong attempts from one address within ten minutes before it has to wait
+ACCOUNT_TRIES = 20                # and for one account, from anywhere
+HASHES_AT_ONCE = 3                # a password check takes 16 MB of memory: a small box cannot run many side by side
 
 
 class AuthError(Exception):
@@ -83,6 +86,8 @@ class Auth:
         self.audit_path = os.path.join(directory, "audit.jsonl")
         self.lock = threading.RLock()
         self.sessions, self.failures, self.locked, self.used_step = {}, {}, {}, {}
+        self.pending = {}                 # attempts being checked right now
+        self.hashing = threading.BoundedSemaphore(HASHES_AT_ONCE)
 
     # ---------------------------------------------------------------- files
     def users(self):
@@ -111,16 +116,50 @@ class Auth:
         return [json.loads(x) for x in reversed(lines) if x.strip().endswith("}")]
 
     # ---------------------------------------------------------------- lock-out
-    def wait(self, ip):
-        return max(0, int(self.locked.get(ip, 0) - time.time() + 0.999))
+    @staticmethod
+    def _keys(ip, name):
+        """what an attempt counts against: the address, and the account when there is one. A name that does not exist is not kept."""
+        return [(("address", ip), ADDRESS_TRIES)] + ([(("account", name), ACCOUNT_TRIES)] if name else [])
 
-    def fail(self, ip):
+    def wait(self, ip, name=None):
+        until = max(self.locked.get(key, 0) for key, _ in self._keys(ip, name))
+        return max(0, int(until - time.time() + 0.999))
+
+    def _recent(self, key, now):
+        return [t for t in self.failures.get(key, []) if now - t < 600]
+
+    def fail(self, ip, name=None):
         with self.lock:
             now = time.time()
-            recent = [t for t in self.failures.get(ip, []) if now - t < 600] + [now]
-            self.failures[ip] = recent
-            if len(recent) >= 5:
-                self.locked[ip] = now + min(3600, 60 * 2 ** (len(recent) - 5))
+            for key, limit in self._keys(ip, name):
+                recent = self._recent(key, now) + [now]
+                self.failures[key] = recent
+                if len(recent) >= limit:
+                    self.locked[key] = now + min(3600, 60 * 2 ** (len(recent) - limit))
+
+    def _reserve(self, ip, name):
+        """count an attempt BEFORE it is checked, so that many sent together cannot all slip past the limit -> seconds to wait, 0 = go"""
+        with self.lock:
+            wait = self.wait(ip, name)
+            if wait:
+                return wait
+            now = time.time()
+            for key, limit in self._keys(ip, name):
+                running = self.pending.get(key, 0)
+                if running and len(self._recent(key, now)) + running >= limit:
+                    return 1
+            for key, _ in self._keys(ip, name):
+                self.pending[key] = self.pending.get(key, 0) + 1
+            return 0
+
+    def _release(self, ip, name):
+        with self.lock:
+            for key, _ in self._keys(ip, name):
+                left = self.pending.get(key, 0) - 1
+                if left > 0:
+                    self.pending[key] = left
+                else:
+                    self.pending.pop(key, None)
 
     def _use_code(self, name, secret, code):
         with self.lock:
@@ -197,7 +236,7 @@ class Auth:
         """accounts from a backup: everybody is logged out"""
         with self.lock:
             self._save(users)
-            self.sessions, self.used_step, self.failures, self.locked = {}, {}, {}, {}
+            self.sessions, self.used_step, self.failures, self.locked, self.pending = {}, {}, {}, {}, {}
             if os.path.exists(self.setup_path):
                 os.remove(self.setup_path)
 
@@ -237,33 +276,45 @@ class Auth:
 
     def login(self, ip, name, password, code=None):
         """-> ('ok', sid) | ('need_code', None) | ('bad', None) | ('locked', seconds)"""
-        if self.wait(ip):
-            return "locked", self.wait(ip)
         u = self.users().get(name) if isinstance(name, str) else None
-        if not (verify_password(str(password or ""), u["hash"] if u else _DUMMY) and u):
-            self.fail(ip)
+        account = name if u else None
+        wait = self._reserve(ip, account)
+        if wait:
+            return "locked", wait
+        try:
+            return self._check_login(ip, name, account, u, password, code)
+        finally:
+            self._release(ip, account)
+
+    def _check_login(self, ip, name, account, u, password, code):
+        with self.hashing:
+            right = verify_password(str(password or ""), u["hash"] if u else _DUMMY)
+        if not (right and u):
+            self.fail(ip, account)
             self.audit(name, ip, "login failed")
             return "bad", None
         if u["totp"]:
             if not code:
                 return "need_code", None
             if not self._use_code(name, u["totp"], code):
-                self.fail(ip)
+                self.fail(ip, account)
                 self.audit(name, ip, "login failed (two-factor code)")
                 return "bad", None
-        self.failures.pop(ip, None)
+        # only this account is forgiven: signing in to one account must not give an address new guesses at another
+        self.failures.pop(("account", name), None)
         self.audit(name, ip, "login")
         return "ok", self._new_session(name, ip)
 
     def step_up(self, ip, name, code):
         """a fresh code for a sensitive change"""
-        if self.wait(ip):
-            raise AuthError("Too many wrong attempts. Wait a little.")
-        u = self.users().get(name) or {}
-        if not u.get("totp") or not self._use_code(name, u["totp"], code):
-            self.fail(ip)
-            self.audit(name, ip, "wrong or reused two-factor code")
-            raise AuthError("Wrong or already used two-factor code. Wait for the next one.")
+        with self.lock:                       # one code at a time, so that guesses cannot run side by side past the limit
+            if self.wait(ip, name):
+                raise AuthError("Too many wrong attempts. Wait a little.")
+            u = self.users().get(name) or {}
+            if not u.get("totp") or not self._use_code(name, u["totp"], code):
+                self.fail(ip, name)
+                self.audit(name, ip, "wrong or reused two-factor code")
+                raise AuthError("Wrong or already used two-factor code. Wait for the next one.")
 
     def session(self, sid):
         with self.lock:

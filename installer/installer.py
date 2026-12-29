@@ -13,6 +13,7 @@
 """
 import argparse
 import getpass
+import grp
 import ipaddress
 import json
 import os
@@ -112,9 +113,17 @@ def write(path, text, mode=0o644, owner="root", group="root"):
 
 
 def folder(path, mode, owner="root", group="root"):
+    """some of these folders sit inside folders of the phone engine: the owner and mode are never set through a link"""
     os.makedirs(path, exist_ok=True)
-    os.chmod(path, mode)
-    shutil.chown(path, owner, group)
+    try:
+        fd = os.open(path, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW)
+    except OSError:
+        raise Stop(f"{path} is a link or not a folder. Remove it and run this again.")
+    try:
+        os.fchmod(fd, mode)
+        os.fchown(fd, pwd.getpwnam(owner).pw_uid, grp.getgrnam(group).gr_gid)
+    finally:
+        os.close(fd)
 
 
 def manifest():
@@ -389,11 +398,18 @@ def asterisk_from_source(a):
 
 
 def wire_asterisk():
-    sys.path.insert(0, CODE)
-    from fusionvoice import wiring
-    saved = read(STATE_DIR + "/state.json")
-    changed = wiring.apply(json.loads(saved) if saved else {}, owner="asterisk")          # the saved settings are kept
-    return changed
+    """put the settings into Asterisk's folder AS the phone engine's account: that account owns the folder, so as root a link
+    placed there could reach any file; as itself it reaches nothing new. -> the files that changed"""
+    uid, gid = pwd.getpwnam("asterisk").pw_uid, grp.getgrnam("asterisk").gr_gid
+    os.makedirs("/etc/asterisk", exist_ok=True)
+    for name in ("", "pjsip.conf", "extensions.conf", "modules.conf", "rtp.conf", "voicemail.conf", "queues.conf", "confbridge.conf"):
+        path = os.path.join("/etc/asterisk", name).rstrip("/")
+        if os.path.lexists(path):
+            os.chown(path, uid, gid, follow_symlinks=False)      # the engine's account has to be able to read and replace them
+    _, out = run("runuser", "-u", "asterisk", "--", "/usr/bin/python3", "-B", "-I", f"{CODE}/fv.py", "wiring",
+                 STATE_DIR + "/state.json", "--owner", "asterisk")           # the saved settings are kept
+    done = out.strip().rsplit("changed:", 1)[-1].strip()
+    return [] if done in ("", "nothing") else done.split(", ")
 
 
 def engine_key():
@@ -664,8 +680,7 @@ def apply(a):
     folder(WEB_DIR, 0o700, WEB_USER, GROUP)
     folder(SPOOL, 0o750, "asterisk", "asterisk")
     folder(TRANSFER, 0o2770, "asterisk", GROUP)
-    os.makedirs(CDR_DIR, exist_ok=True)
-    shutil.chown(CDR_DIR, "asterisk", "asterisk")
+    folder(CDR_DIR, 0o755, "asterisk", "asterisk")
     step(3, "program files")
     code_changed = install_code()
     step(4, "Asterisk")

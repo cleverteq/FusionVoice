@@ -45,11 +45,11 @@ def needs_code(req):
         return (req.get("outbound") is True or req.get("enabled") is True or req.get("record") is True or bool(req.get("email"))     # messages leave the box
                 or "encrypted" in req)                                  # off weakens, on can cut a phone off
     if op == "inbound.save":
-        return isinstance(req.get("rule"), dict) and req["rule"].get("record") is True
+        return isinstance(req.get("rule"), dict) and bool(req["rule"].get("record"))        # any "on" value, as the rules read it
     if op == "queue.save":
-        return isinstance(req.get("queue"), dict) and req["queue"].get("record") is True
+        return isinstance(req.get("queue"), dict) and bool(req["queue"].get("record"))
     if op == "conf.save":
-        return isinstance(req.get("conf"), dict) and req["conf"].get("record") is True
+        return isinstance(req.get("conf"), dict) and bool(req["conf"].get("record"))
     if op == "settings.save":
         s = req.get("settings")
         return isinstance(s, dict) and (s.get("outbound_enabled") is True or bool(s.get("provider_nets")) or "encrypt_all" in s)     # money, the firewall, or phones cut off

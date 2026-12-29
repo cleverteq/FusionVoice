@@ -125,8 +125,11 @@ def main():
     ap.add_argument("--root", default="/etc/asterisk")
     ap.add_argument("--owner")
     a = ap.parse_args()
-    with open(a.state, encoding="utf-8") as f:
-        raw = json.load(f)
+    try:
+        with open(a.state, encoding="utf-8") as f:
+            raw = json.load(f)
+    except FileNotFoundError:
+        raw = {}                      # nothing is set up yet
     print("changed:", ", ".join(apply(raw, a.root, a.owner)) or "nothing")
 
 

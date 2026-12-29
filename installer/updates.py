@@ -15,6 +15,7 @@ import json
 import os
 import re
 import shutil
+import stat
 import subprocess
 import sys
 import tarfile
@@ -246,15 +247,38 @@ def apply_from(installer_py, log="last-apply.log"):
     return p.returncode == 0, out[-500:]
 
 
+# The data files live in folders that belong to less trusted accounts. As root: never read or write through a link put there.
+def read_plain(path):
+    """-> (content, uid, gid) of an ordinary file, or None for anything else (a link, a pipe, nothing)"""
+    try:
+        fd = os.open(path, os.O_RDONLY | getattr(os, "O_NOFOLLOW", 0) | getattr(os, "O_NONBLOCK", 0))
+    except OSError:
+        return None
+    with os.fdopen(fd, "rb") as f:
+        st = os.fstat(f.fileno())
+        return (f.read(), st.st_uid, st.st_gid) if stat.S_ISREG(st.st_mode) else None
+
+
+def put_file(path, content, uid, gid):
+    """write a new file and move it into place: whatever stood at `path` is replaced, never followed"""
+    fd, tmp = tempfile.mkstemp(dir=os.path.dirname(path))        # a new name, readable by its owner only
+    with os.fdopen(fd, "wb") as f:
+        f.write(content)
+        if hasattr(os, "fchown"):
+            os.fchown(f.fileno(), uid, gid)
+    os.replace(tmp, path)
+
+
 def back_up():
     previous = os.path.join(private(), "previous")
     shutil.rmtree(previous, ignore_errors=True)
     shutil.copytree(CODE, os.path.join(previous, "code"), ignore=shutil.ignore_patterns("__pycache__"))
     for i, path in enumerate(DATA_FILES):
-        if os.path.exists(path):
-            shutil.copy2(path, os.path.join(previous, f"data{i}"))
-            st = os.stat(path)
-            write_json(os.path.join(previous, f"data{i}.owner"), {"uid": st.st_uid, "gid": st.st_gid}, 0o600)
+        found = read_plain(path)
+        if found:
+            with open(os.path.join(previous, f"data{i}"), "wb") as f:
+                f.write(found[0])
+            write_json(os.path.join(previous, f"data{i}.owner"), {"uid": found[1], "gid": found[2]}, 0o600)
     return previous
 
 
@@ -263,8 +287,8 @@ def go_back(previous, before):
         saved = os.path.join(previous, f"data{i}")
         if os.path.exists(saved):
             owner = read_json(saved + ".owner", {})
-            shutil.copy2(saved, path)
-            os.chown(path, owner.get("uid", 0), owner.get("gid", 0))
+            with open(saved, "rb") as f:
+                put_file(path, f.read(), owner.get("uid", 0), owner.get("gid", 0))
     old = os.path.join(previous, "code", "installer", "installer.py")
     ok, tail = apply_from(old, "last-restore.log")           # its own log: the failed version's log stays readable
     if not ok:

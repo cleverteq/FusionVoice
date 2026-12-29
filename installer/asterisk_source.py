@@ -178,22 +178,33 @@ def build(local=None, say=print):
     shutil.rmtree(BUILD_DIR, ignore_errors=True)
 
 
+def own_tree(paths, user):
+    """give folders and what is in them to `user`, without ever following a link (these folders are writable by that user)"""
+    import pwd
+    entry = pwd.getpwnam(user)
+    for path in paths:
+        for _, _, files, fd in os.fwalk(path):                     # does not enter links, not even `path` itself
+            os.fchown(fd, entry.pw_uid, entry.pw_gid)
+            for name in files:
+                os.chown(name, entry.pw_uid, entry.pw_gid, dir_fd=fd, follow_symlinks=False)
+
+
 def settle():
     """the configuration, sound links, owners and the service for a source-built Asterisk. Existing configuration files are never overwritten."""
     for path in DIRS:
         os.makedirs(path, exist_ok=True)
     for name, text in BASE_CONFIG.items():
         path = os.path.join("/etc/asterisk", name)
-        if not os.path.exists(path):
-            with open(path, "w", encoding="utf-8", newline="\n") as f:
+        if not os.path.lexists(path):              # a link, even one that leads nowhere, is never written through
+            fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW, 0o644)
+            with os.fdopen(fd, "w", encoding="utf-8", newline="\n") as f:
                 f.write(text)
     for link, target in LINKS.items():
         os.makedirs(os.path.dirname(link), exist_ok=True)
+        if os.path.realpath(os.path.dirname(link)) != os.path.dirname(link):
+            continue                             # its folder was turned into a link: nothing is removed or made through it
         if os.path.isdir(link) and not os.path.islink(link):
             shutil.rmtree(link)
         if not os.path.islink(link):
             os.symlink(target, link)
-    for path in DIRS:
-        for d, _, files in os.walk(path):
-            for p in [d, *(os.path.join(d, f) for f in files)]:
-                shutil.chown(p, "asterisk", "asterisk")
+    own_tree(DIRS, "asterisk")
