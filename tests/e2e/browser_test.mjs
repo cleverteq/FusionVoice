@@ -258,6 +258,7 @@ try {
     await h(`T.click('Delete');`);
     await until(`document.getElementById('confirmbox').open`, 'the question before deleting a message');
     await h(`T.click('Delete', document.getElementById('confirmbox'));`);
+    await answerCode();                        // a deleted message cannot be brought back
     await until(`document.body.innerText.includes('No message.')`, 'the empty mailbox');
     check('the message can be deleted on the page', true);
   }

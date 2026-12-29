@@ -240,8 +240,8 @@ class Watch:
                 out = os.path.join(work, "backup.fvbk")
                 B.create(self.app.helper, self.app.auth.users_path, work, self.app.transfer, cfg["passphrase"], out, settings_only=cfg["settings_only"])
                 os.replace(out, os.path.join(self.folder, time.strftime("fusionvoice-auto-%Y%m%d-%H%M.fvbk", time.localtime(now))))
-                for old in self.files()[cfg["keep"]:]:
-                    os.remove(os.path.join(self.folder, old["name"]))
+                for old in B.surplus([f["name"] for f in self.files()], cfg["keep"]):
+                    os.remove(os.path.join(self.folder, old))
             except (B.BackupError, OSError) as e:
                 error = str(e)[:200]
             finally:

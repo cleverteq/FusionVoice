@@ -693,7 +693,8 @@ expiration=3600
 
 
 def _cond_callers(callers):
-    return " | ".join('"${CALLERID(num):-%d}" = "%s"' % (len(caller_tail(n)), caller_tail(n)) for n in callers)
+    # the number comes from outside: only digits and + reach the expression
+    return " | ".join('"${FILTER(0-9+,${CALLERID(num)}):-%d}" = "%s"' % (len(caller_tail(n)), caller_tail(n)) for n in callers)
 
 
 def goto(dest):
@@ -882,7 +883,7 @@ def gen_dialplan(state, sounds_dir="/var/lib/fusionvoice/sounds", rec_dir="/var/
         out.append(f"\n[fusionvoice-in-{t['id']}]\nexten => s,1,NoOp(Incoming call on trunk {t['id']})\n")
         if t["kind"] == "bridge" and t["caller_header"]:
             h = t["caller_header"]
-            out.append(f' same => n,ExecIf($["${{PJSIP_HEADER(read,{h})}}" != ""]?Set(CALLERID(num)=${{PJSIP_HEADER(read,{h})}}))\n')
+            out.append(f' same => n,Set(FVCID=${{FILTER(0-9+,${{PJSIP_HEADER(read,{h})}})}})\n same => n,ExecIf($["${{FVCID}}" != ""]?Set(CALLERID(num)=${{FVCID}}))\n')
         out.append(" same => n,Goto(fusionvoice-inbound,s,1)\nexten => _.,1,Goto(s,1)\n")
     out.append("\n[fusionvoice-inbound]\nexten => s,1,NoOp(Inbound rules)\n")
     if rec_exts:

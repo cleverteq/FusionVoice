@@ -237,6 +237,20 @@ def unpack_phone(tar_path, folder):
     return state
 
 
+# ---------------------------------------------------------------- which stored backups to drop
+def surplus(names, keep):
+    """names like fusionvoice-auto-YYYYMMDD-HHMM.fvbk -> the ones to remove: only the newest of each day stays, for the newest `keep` days.
+    Asking for many backups at once therefore replaces that day's file and nothing older."""
+    days, drop = set(), []
+    for name in sorted(names, reverse=True):
+        day = name.split("-")[2]
+        if day in days or len(days) >= keep:
+            drop.append(name)
+        else:
+            days.add(day)
+    return drop
+
+
 # ---------------------------------------------------------------- the whole backup
 def check_users(users):
     if not isinstance(users, dict) or not users:

@@ -471,6 +471,8 @@ def main():
         two_party("outgoing over the provider", one, "95551234567", provider)
         two_party("incoming, listed caller", bridge, "s", two, headers=[f"X-Caller: {LISTED}"], silent=[one])
         two_party("incoming, other caller", bridge, "s", one, headers=["X-Caller: +910000099999"], silent=[two])
+        two_party("incoming, a caller number with stray quotes is not taken for a listed one", bridge, "s", one,
+                  headers=['X-Caller: +910000099999" | "1" = "1'], silent=[two])
         two_party("incoming from the provider", provider, "s", one, silent=[two])
 
         groups_and_hours(one, two, bridge)

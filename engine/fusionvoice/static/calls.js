@@ -561,7 +561,7 @@ page('backups', 'Backups', true, function (ctx) {
         options: Array.apply(null, Array(24)).map(function (x, i) { return [i, (i < 10 ? '0' : '') + i + ':00']; }) },
       { key: 'passphrase', label: 'Password for these backup files', type: 'password',
         hint: k.has_passphrase ? 'Saved on the box. Leave empty to keep it.' : 'At least 10 characters. Write it down: you need it to restore.' },
-      { key: 'keep', label: 'How many to keep', type: 'number', value: k.keep, more: true },
+      { key: 'keep', label: 'How many days of backups to keep', type: 'number', value: k.keep, more: true, hint: 'The newest backup of each day is kept.' },
       { key: 'settings_only', label: 'Settings only: without messages, recordings or call history', type: 'check', value: k.settings_only, more: true }]);
     var rows = w.files.map(function (x) {
       return [x.name.replace(/^fusionvoice-auto-(\d{4})(\d\d)(\d\d)-(\d\d)(\d\d)\.fvbk$/, '$1-$2-$3 $4:$5'), Math.max(1, Math.round(x.size / 1024)) + ' KB',

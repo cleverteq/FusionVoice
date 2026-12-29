@@ -224,7 +224,7 @@ def copy_backups(I, folder, marker):
     names = stored_backups(I) if os.path.realpath(source) == source else []
     for name in names:
         target = os.path.join(dest, name)
-        if os.path.exists(target):
+        if os.path.exists(target) or any(n > name and n.split("-")[2] == name.split("-")[2] for n in names):
             continue
         # the web service owns that folder: never follow a link as root
         fd = os.open(I.WEB_DIR + "/backups/" + name, os.O_RDONLY | getattr(os, "O_NOFOLLOW", 0))
@@ -234,8 +234,13 @@ def copy_backups(I, folder, marker):
             with open(target + ".part", "wb") as out:
                 shutil.copyfileobj(f, out)
         os.replace(target + ".part", target)
-    for old in sorted((n for n in os.listdir(dest) if AUTO_BACKUP.fullmatch(n)), reverse=True)[30:]:
-        os.remove(os.path.join(dest, old))
+    days = []                                  # one file per day is kept, 30 days: many backups on one day push out nothing older
+    for old in sorted((n for n in os.listdir(dest) if AUTO_BACKUP.fullmatch(n)), reverse=True):
+        day = old.split("-")[2]
+        if day in days or len(days) >= 30:
+            os.remove(os.path.join(dest, old))
+        else:
+            days.append(day)
     with open(marker, "w", encoding="utf-8", newline="\r\n") as f:
         f.write(f"{len(names)} backup file(s) of the box are in the folder fusionvoice-backups-files. Keep the backup password: without it they cannot be opened.\n")
 

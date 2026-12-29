@@ -12,6 +12,8 @@ sys.path.insert(0, os.path.join(HERE, "..", "engine"))
 sys.path.insert(0, os.path.join(HERE, "..", "installer"))
 sys.path.insert(0, HERE)
 import updates                                  # noqa: E402
+from fusionvoice import backup as B           # noqa: E402
+from fusionvoice import rules as R            # noqa: E402
 from fusionvoice import webauth as W            # noqa: E402
 from fusionvoice.web import needs_code          # noqa: E402
 import test_helper                              # noqa: E402
@@ -32,6 +34,30 @@ class Recording(test_helper.Base):
                               ("conf.save", "conf", {"number": "4001"})):
             for value in (1, "no", None):
                 self.assertIn("true or false", self.no(op, **{key: {**item, "record": value}}), (op, value))
+
+
+class Destroying(unittest.TestCase):
+    def test_deleting_messages_and_recordings_needs_the_code(self):
+        for op in ("voicemail.delete", "recordings.delete"):
+            self.assertTrue(needs_code({"op": op}), op)
+
+    def test_many_backups_on_one_day_push_out_nothing_older(self):
+        older = [f"fusionvoice-auto-202603{d:02d}-0200.fvbk" for d in (8, 9, 10)]
+        burst = [f"fusionvoice-auto-20260311-10{m:02d}.fvbk" for m in range(20)]
+        drop = B.surplus(older + burst, 4)
+        self.assertEqual(sorted(set(older + burst) - set(drop)), older + [burst[-1]])
+        self.assertEqual(B.surplus(older, 2), [older[0]])
+
+
+class CallerNumbers(test_helper.Base):
+    def test_only_digits_of_a_caller_number_reach_the_dialplan_expression(self):
+        state = R.clean_state({"trunks": [{"id": "line", "name": "Line", "kind": "bridge", "caller_header": "X-Caller"}],
+                               "inbound": [{"id": "vip", "callers": ["+919000012345"], "ring": []}]})
+        plan = R.gen_dialplan(state)
+        self.assertIn('"${FILTER(0-9+,${CALLERID(num)}):-10}" = "9000012345"', plan)
+        self.assertIn("Set(FVCID=${FILTER(0-9+,${PJSIP_HEADER(read,X-Caller)})})", plan)
+        self.assertNotIn('"${CALLERID(num)', plan)
+        self.assertNotIn('"${PJSIP_HEADER', plan)
 
 
 class Attempts(unittest.TestCase):

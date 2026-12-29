@@ -33,11 +33,11 @@ FILES = {"/": ("index.html", "text/html; charset=utf-8"), "/app.js": ("app.js", 
 CSP = "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'self'; media-src 'self'; form-action 'self'; frame-ancestors 'none'; base-uri 'none'"
 MAX_BODY = 64 * 1024
 MAX_FIRMWARE = 201 * 1024 * 1024
-CODE_ALWAYS = ("factory.reset", "update.previous", "update.source", "update.install", "update.os", "update.reboot", "wizard.apply", "ext.create", "ext.password", "ext.pin", "ext.delete", "trunk.save", "trunk.delete", "outbound.save", "restart")
+CODE_ALWAYS = ("factory.reset", "update.previous", "update.source", "update.install", "update.os", "update.reboot", "wizard.apply", "ext.create", "ext.password", "ext.pin", "ext.delete", "voicemail.delete", "recordings.delete", "trunk.save", "trunk.delete", "outbound.save", "restart")
 
 
 def needs_code(req):
-    """a fresh two-factor code for everything that creates access, spends money, records calls or cuts calls"""
+    """a fresh two-factor code for everything that creates access, spends money, records calls, cuts calls or destroys recordings"""
     op = req.get("op")
     if op in CODE_ALWAYS:
         return True

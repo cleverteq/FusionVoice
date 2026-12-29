@@ -46,7 +46,9 @@ A ready-made box erases itself and restarts; on a machine installed by hand only
 The reset at the box's screen or by USB stick asks for no code, on purpose: it is for a lost password or a lost phone.
 
 ## Automatic backups (2026-12-24)
-Backups page: every day or every week at a chosen hour (box time), keeping the newest 1 to 30. Saving the schedule needs the six-digit code, as does downloading a stored backup.
+Backups page: every day or every week at a chosen hour (box time), keeping the newest backup of each day for 1 to 30 days (so pressing "Back up now" often cannot push older days out). Saving the schedule needs the six-digit code, as does downloading a stored backup.
 - The backup password is stored on the box, readable only by the web service: a backup made while nobody is there needs it. It protects the copies that leave the box.
 - Stored in `/var/lib/fusionvoice-web/backups/` on the same disk. **A copy outside the box matters:** on a ready-made box, leave a USB stick with an empty file `fusionvoice-backups.txt` in it; copies go into `fusionvoice-backups-files` on the stick.
 - A factory reset erases the stored backups and the schedule. The schedule and the alert settings are not part of a backup file: set them again after a restore.
+
+Deleting a voice message or a call recording on the web page asks for the six-digit code.

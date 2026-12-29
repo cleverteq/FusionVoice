@@ -118,8 +118,8 @@ class Generated(unittest.TestCase):
     def test_dialplan_inbound(self):
         dp = R.gen_dialplan(sample())
         self.assertIn("[fusionvoice-in-bridge1]", dp)
-        self.assertIn('ExecIf($["${PJSIP_HEADER(read,X-Caller)}" != ""]?Set(CALLERID(num)=${PJSIP_HEADER(read,X-Caller)}))', dp)
-        self.assertIn('GotoIf($[("${CALLERID(num):-10}" = "9000012345")]?r0)', dp)
+        self.assertIn('ExecIf($["${FVCID}" != ""]?Set(CALLERID(num)=${FVCID}))', dp)
+        self.assertIn('GotoIf($[("${FILTER(0-9+,${CALLERID(num)}):-10}" = "9000012345")]?r0)', dp)
         self.assertIn(" same => n,Goto(r1)", dp)                       # the catch-all rule has no condition
         self.assertIn("same => n(r0),Dial(PJSIP/1001&PJSIP/1002,30)", dp)
         self.assertIn("same => n(r1),Dial(PJSIP/1001,20)", dp)
