@@ -42,6 +42,7 @@ r disk "$(df -BG --output=size / | tail -1 | tr -d ' G')"
 r apps "$(for m in app_queue app_confbridge app_mixmonitor app_voicemail; do asterisk -rx "module show like $m" | grep -q "$m.so.*Running" && echo -n "$m "; done)"
 r music "$(ls /var/lib/asterisk/moh/ 2>/dev/null | wc -l)"
 r sox "$(command -v sox)"
+r nolib "$(ldd /usr/sbin/asterisk /usr/lib/asterisk/modules/*.so 2>/dev/null | grep 'not found' | awk '{print $1}' | sort -u | tr '\n' ' ')"
 r provider "$(ufw status | grep -c 203.0.113.0/24)"
 r failed "$(systemctl --failed --no-legend --plain | awk '{print $1}' | tr '\n' ' ')"
 fusionvoice doctor | grep -E "FAIL|warn|checks" | sed 's/^/FVT doctor=/'
@@ -292,6 +293,7 @@ def inspect(device, shots):
     check("queues, rooms, recording and voicemail are loaded, with hold music and sox",
           r.get("apps", "").split() == ["app_queue", "app_confbridge", "app_mixmonitor", "app_voicemail"] and int(r.get("music") or 0) > 0 and r.get("sox"),
           [r.get("apps"), r.get("music"), r.get("sox")])
+    check("the phone engine has every library it needs (encryption included)", r.get("nolib") == "", r.get("nolib"))
     print("      listens on:", r.get("listening"))
     print("      connections it has open by itself:", r.get("connected") or "none")
     check("no local name lookup service (port 5355)", bool(r.get("listening")) and ":5355" not in r.get("listening"), r.get("listening"))

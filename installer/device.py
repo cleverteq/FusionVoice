@@ -347,11 +347,19 @@ def empty(folder):
         shutil.rmtree(path) if os.path.isdir(path) and not os.path.islink(path) else os.remove(path)
 
 
+def _asterisk_ldd(I):
+    bins = [I.AS.BINARY] + glob.glob("/usr/lib/asterisk/modules/*.so")
+    return subprocess.run(["ldd", *bins], capture_output=True, text=True, check=False).stdout.splitlines()
+
+
+def _missing_libs(lines):
+    return sorted({line.split("=>", 1)[0].strip() for line in lines if "=> not found" in line})
+
+
 def _keep_asterisk_runtime_libs(I):
     """mark shared libraries used by Asterisk as manual so purging build headers never removes a runtime library"""
-    bins = [I.AS.BINARY] + glob.glob("/usr/lib/asterisk/modules/*.so")
-    p = subprocess.run(["ldd", *bins], capture_output=True, text=True, check=False)
-    libs = sorted({line.split("=>", 1)[1].strip().split()[0] for line in p.stdout.splitlines() if "=> /" in line})
+    # ldd says /lib/..., Debian's package list says /usr/lib/...: ask about the real file, or nothing matches
+    libs = sorted({os.path.realpath(line.split("=>", 1)[1].strip().split()[0]) for line in _asterisk_ldd(I) if "=> /" in line})
     if not libs:
         return
     q = subprocess.run(["dpkg", "-S", *libs], capture_output=True, text=True, check=False)
@@ -416,5 +424,8 @@ def seal(I, say=print):
             empty(docdir)
     I.run(*apt, "autoremove", "--purge", "-y", "-q", env=env, check=False)
     I.run(*apt, "clean", env=env)
+    missing = _missing_libs(_asterisk_ldd(I)) if I.AS.marker() else []
+    if missing:
+        raise I.Stop("The phone engine lost libraries while sealing: " + ", ".join(missing))
     subprocess.run(["fstrim", "/"], check=False, capture_output=True)
     say("sealed")
